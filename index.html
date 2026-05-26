@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Typers</title>
+  <script>
+    // Dynamically set base URL for assets
+    (function() {
+      var path = window.location.pathname;
+      var match = path.match(/^(.*?)(\/(?:profile|game|leaderboard|friends|admin|home|invite)(?:\/|$))/);
+      var base = match ? match[1] + '/' : path.replace(/\/[^\/]*$/, '/');
+      if (!base.endsWith('/')) base += '/';
+      document.write('<base href="' + base + '">');
+    })();
+  </script>
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="app-loading">
+  <div id="app">
+    <nav class="nav">
+      <div class="nav-brand" onclick="App.navigate('home')">
+        <span class="nav-logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="14" rx="3" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M7.5 9H8.5M11.5 9H12.5M15.5 9H16.5M8 14H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="nav-title">Typers</span>
+      </div>
+      <div class="nav-links">
+        <div id="authNav" class="nav-auth-links">
+          <button class="nav-link" onclick="App.navigate('leaderboard')">Leaderboard</button>
+          <button class="btn btn-ghost" onclick="App.showModal('login')">Login</button>
+          <button class="btn btn-primary" onclick="App.showModal('register')">Sign Up</button>
+        </div>
+        <div id="userNav" class="hidden nav-user-links">
+          <div class="notification-wrapper">
+          <button class="nav-icon-link" onclick="App.toggleNotifications()" title="Notifications">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span id="notificationBadge" class="notification-badge hidden">0</span>
+            </button>
+            <div id="notificationsDropdown" class="notifications-dropdown hidden">
+              <div class="dropdown-header">
+                <span>Notifications</span>
+              </div>
+              <div id="notificationsContent" class="dropdown-content"></div>
+            </div>
+          </div>
+          <button class="nav-icon-link" onclick="App.navigate('leaderboard')" title="Leaderboard">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 20.5h14M8 20V12M12 20V7M16 20V10"/>
+            </svg>
+          </button>
+          <button class="nav-icon-link" onclick="App.navigate('friends')" title="Friends">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </button>
+          <button class="nav-icon-link" onclick="Profile.goToOwn()" title="Profile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </button>
+          <div class="settings-wrapper">
+            <button class="nav-icon-link" onclick="App.toggleSettings()" title="Settings">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              </svg>
+            </button>
+            <div id="settingsDropdown" class="settings-dropdown hidden">
+              <button class="dropdown-item" onclick="App.toggleDarkMode(); App.closeSettings();">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="5"/>
+                  <line x1="12" y1="1" x2="12" y2="3"/>
+                  <line x1="12" y1="21" x2="12" y2="23"/>
+                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+                  <line x1="1" y1="12" x2="3" y2="12"/>
+                  <line x1="21" y1="12" x2="23" y2="12"/>
+                  <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+                  <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+                </svg>
+                <span id="themeToggleText">Dark Mode</span>
+              </button>
+              <button id="adminNavLink" class="dropdown-item hidden" onclick="App.navigate('admin'); App.closeSettings();">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                <span>Admin Panel</span>
+              </button>
+              <div class="dropdown-divider"></div>
+              <button class="dropdown-item dropdown-item-danger" onclick="Auth.logout()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16,17 21,12 16,7"/>
+                  <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+                <span>Logout</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    
+    <main class="main">
+      
+      <section id="homeView" class="view">
+        <div class="home-wrapper">
+          <div class="home-hero">
+            <div class="hero-main">
+              <div class="hero-brand">
+                <h1 class="hero-title">Type. Race. Win.</h1>
+                <p class="hero-tagline">Challenge players worldwide and prove your speed</p>
+              </div>
+              <button class="btn-hero-play" onclick="Game.findMatch('classic')">
+                <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+                  <polygon points="5 3 19 12 5 21 5 3"/>
+                </svg>
+                <span>Play Now</span>
+              </button>
+            </div>
+            <div class="hero-stats">
+              <div class="stat-card" onclick="App.showOnlineUsers()">
+                <span class="stat-value"><span id="onlineCount">0</span></span>
+                <span class="stat-label">Online</span>
+                <span class="stat-dot online"></span>
+              </div>
+              <div class="stat-card" onclick="App.showLiveRaces()">
+                <span class="stat-value"><span id="activeMatches">0</span></span>
+                <span class="stat-label">Live Races</span>
+                <span class="stat-dot live"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="home-modes">
+            <button class="mode-card squid" onclick="Game.findMatch('squidgame')">
+              <div class="mode-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="6.5" cy="12" r="2.5"/>
+                  <path d="M12 9.5l2.8 5h-5.6z"/>
+                  <rect x="16.5" y="9.5" width="5" height="5" rx="1"/>
+                </svg>
+              </div>
+              <div class="mode-info">
+                <span class="mode-name">Squid Game</span>
+                <span class="mode-desc">Red Light Green Light</span>
+              </div>
+            </button>
+            <button class="mode-card sudden" onclick="Game.findMatch('suddendeath')">
+              <div class="mode-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                </svg>
+              </div>
+              <div class="mode-info">
+                <span class="mode-name">Sudden Death</span>
+                <span class="mode-desc">No mistakes</span>
+              </div>
+            </button>
+            <button class="mode-card marathon" onclick="Game.findMatch('marathon')">
+              <div class="mode-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 13h4l2.5-6.5L12 19l3-10 2 4h5"/>
+                </svg>
+              </div>
+              <div class="mode-info">
+                <span class="mode-name">Marathon</span>
+                <span class="mode-desc">Endurance</span>
+              </div>
+            </button>
+            <button class="mode-card practice" onclick="Game.startPractice()">
+              <div class="mode-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <polyline points="12 6 12 12 16 14"/>
+                </svg>
+              </div>
+              <div class="mode-info">
+                <span class="mode-name">Practice</span>
+                <span class="mode-desc">Solo training</span>
+              </div>
+            </button>
+          </div>
+
+          <div class="home-bottom">
+            <div class="home-lobbies">
+              <div class="lobbies-header">
+                <h3>Lobbies</h3>
+                <div class="lobbies-actions">
+                  <button class="btn-icon" onclick="Game.refreshLobbies()" title="Refresh">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                      <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
+                      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                    </svg>
+                  </button>
+                  <button class="btn-icon" onclick="Game.showCreateLobby()" title="Create">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                      <line x1="12" y1="5" x2="12" y2="19"/>
+                      <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="lobbies-list" id="lobbiesList">
+                <div class="lobbies-empty">No open lobbies</div>
+              </div>
+            </div>
+
+            <div class="home-sidebar">
+              <div class="top-player-mini" id="topPlayerCard" onclick="App.goToTopPlayer()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffd700">
+                  <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
+                </svg>
+                <span class="top-name" id="topPlayerName">-</span>
+                <span class="top-wpm"><span id="topPlayerWpm">0</span> WPM</span>
+              </div>
+              <div class="recent-mini">
+                <span class="recent-label">Recent</span>
+                <div class="recent-list" id="recentActivity">
+                  <span class="recent-empty">No recent races</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      
+      <section id="notFoundView" class="view hidden">
+        <div class="not-found-container">
+          <div class="not-found-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="80" height="80">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M8 15s1.5 2 4 2 4-2 4-2"/>
+              <line x1="9" y1="9" x2="9.01" y2="9"/>
+              <line x1="15" y1="9" x2="15.01" y2="9"/>
+            </svg>
+          </div>
+          <h1>404</h1>
+          <p class="not-found-message" id="notFoundMessage">Page not found</p>
+          <p class="not-found-sub">The page you're looking for doesn't exist or has been moved.</p>
+          <button class="btn btn-primary" onclick="App.navigate('home')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              <polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+            Back to Home
+          </button>
+        </div>
+      </section>
+
+      
+      <section id="matchmakingView" class="view hidden">
+        <div class="matchmaking">
+          <div class="loader"></div>
+          <h2>Finding Players</h2>
+          <p class="matchmaking-mode" id="matchmakingMode">Classic Mode</p>
+          <div class="matchmaking-info">
+            <p id="waitingText">Waiting for players...</p>
+            <p class="matchmaking-players"><span id="playersInQueue">1</span>/<span id="maxPlayersInQueue">4</span> players in queue</p>
+          </div>
+          <div class="queue-players" id="queuePlayers"></div>
+          <div class="start-match-section hidden" id="startMatchSection">
+            <button class="btn btn-primary btn-start-match" id="startMatchBtn" onclick="Game.startLobby()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+                <polygon points="5 3 19 12 5 21 5 3"/>
+              </svg>
+              Start Match
+            </button>
+          </div>
+          <div class="invite-link-section hidden" id="inviteLinkSection">
+            <p class="invite-label">Share this link to invite friends:</p>
+            <div class="invite-link-box">
+              <span id="inviteLinkText"></span>
+              <button class="btn-copy" onclick="Game.copyInviteLink()">Copy</button>
+            </div>
+          </div>
+          <div class="matchmaking-divider">
+            <span>or</span>
+          </div>
+          <button class="btn btn-secondary" onclick="Game.startWithAI()">
+            Play vs AI Now
+          </button>
+          <button class="btn btn-ghost" onclick="Game.cancelMatch()">Cancel</button>
+        </div>
+      </section>
+
+      
+      <section id="gameView" class="view hidden">
+        <div class="game">
+          
+          <div id="squidGameIndicator" class="squid-indicator hidden">
+            <div class="squid-light-container">
+              <span class="squid-light"></span>
+            </div>
+            <span class="squid-text">GREEN LIGHT - TYPE!</span>
+          </div>
+          
+          
+          <div id="suddenDeathIndicator" class="mode-indicator sudden-death hidden">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+            <span>SUDDEN DEATH - No mistakes allowed!</span>
+          </div>
+          
+          
+          <div id="marathonIndicator" class="mode-indicator marathon hidden">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+            </svg>
+            <span>MARATHON MODE - Endurance test!</span>
+          </div>
+
+          
+          <div id="countdownOverlay" class="countdown-overlay hidden">
+            <span id="countdownNumber">3</span>
+          </div>
+
+          
+          <div class="progress-container" id="progressBars"></div>
+
+          
+          <div class="typing-area" id="typingArea" onclick="Game.focusInput()">
+            <div class="text-display" id="textDisplay"></div>
+            <input 
+              type="text" 
+              class="typing-input-hidden" 
+              id="typingInput" 
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+            >
+            <p class="typing-hint" id="typingHint">Click here and start typing...</p>
+          </div>
+
+          
+          <div class="game-stats">
+            <div class="stat">
+              <span class="stat-value" id="currentWpm">0</span>
+              <span class="stat-label">WPM</span>
+            </div>
+            <div class="stat">
+              <span class="stat-value" id="currentAccuracy">100%</span>
+              <span class="stat-label">Accuracy</span>
+            </div>
+            <div class="stat">
+              <span class="stat-value" id="currentTime">0:00</span>
+              <span class="stat-label">Time</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      
+      <section id="resultsView" class="view hidden">
+        <div class="results">
+          <h2 id="resultsTitle">Race Complete!</h2>
+          <div class="results-podium" id="resultsPodium"></div>
+          <div class="results-list" id="resultsList"></div>
+          <div class="results-actions">
+            <button class="btn btn-primary" onclick="Game.playAgain()">Play Again</button>
+            <button class="btn btn-ghost" onclick="App.navigate('home')">Home</button>
+          </div>
+        </div>
+      </section>
+
+      
+      <section id="leaderboardView" class="view hidden">
+        <div class="leaderboard">
+          <h2>Leaderboard</h2>
+          <div class="leaderboard-tabs">
+            <button class="tab active" data-sort="best_wpm" onclick="Leaderboard.load('best_wpm', this)">Best WPM</button>
+            <button class="tab" data-sort="avg_wpm" onclick="Leaderboard.load('avg_wpm', this)">Avg WPM</button>
+            <button class="tab" data-sort="wins" onclick="Leaderboard.load('wins', this)">Most Wins</button>
+          </div>
+          <div class="leaderboard-podium" id="leaderboardPodium"></div>
+          <div class="leaderboard-table" id="leaderboardTable"></div>
+        </div>
+      </section>
+
+      
+      <section id="profileView" class="view hidden">
+        <div class="profile" id="profileContent"></div>
+      </section>
+
+      
+      <section id="friendsView" class="view hidden">
+        <div class="friends-page">
+          <h2>Friends</h2>
+          
+          <div class="friends-section add-friend-section">
+            <h3>Add Friend</h3>
+            <div class="add-friend-form">
+              <input type="text" id="addFriendUsername" placeholder="Enter username" autocomplete="off">
+              <button class="btn btn-primary" onclick="Social.addFriend()">Send Request</button>
+            </div>
+          </div>
+          
+          <div class="friends-section">
+            <h3>Friend Requests</h3>
+            <div id="friendRequests" class="friends-list"></div>
+          </div>
+          
+          <div class="friends-section">
+            <h3>Your Friends</h3>
+            <div id="friendsList" class="friends-list"></div>
+          </div>
+        </div>
+      </section>
+
+      
+      <section id="adminView" class="view hidden">
+        <div class="admin-panel">
+          <h2>Admin Panel</h2>
+          <div class="admin-stats" id="adminStats"></div>
+          <div class="admin-tabs">
+            <button class="tab active" onclick="Admin.showTab('users', this)">Users</button>
+            <button class="tab" onclick="Admin.showTab('matches', this)">Matches</button>
+            <button class="tab" onclick="Admin.showTab('badges', this)">Badges</button>
+            <button class="tab" onclick="Admin.showTab('system', this)">System</button>
+            <button class="tab" onclick="Admin.showTab('actions', this)">Actions</button>
+          </div>
+          <div class="admin-content" id="adminContent"></div>
+        </div>
+      </section>
+      
+      
+      <section id="bannedView" class="view hidden">
+        <div class="banned-container">
+          <div class="banned-icon">:(</div>
+          <h1>Account Banned</h1>
+          <p class="banned-reason" id="banReason">You have been banned from Typers.</p>
+          <p class="banned-info">If you believe this is a mistake, please contact support.</p>
+        </div>
+      </section>
+    </main>
+
+    
+    <div id="loginModal" class="modal hidden">
+      <div class="modal-content">
+        <button class="modal-close" onclick="App.closeModal('login')">&times;</button>
+        <h2>Welcome Back</h2>
+        <form id="loginForm" onsubmit="Auth.login(event)">
+          <div class="form-group">
+            <label for="loginUsername">Username</label>
+            <input type="text" id="loginUsername" required>
+          </div>
+          <div class="form-group">
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" required>
+          </div>
+          <div class="form-error" id="loginError"></div>
+          <button type="submit" class="btn btn-primary btn-full">Login</button>
+        </form>
+        <p class="modal-switch">Don't have an account? <button onclick="App.switchModal('login', 'register')">Sign Up</button></p>
+      </div>
+    </div>
+
+    
+    <div id="registerModal" class="modal hidden">
+      <div class="modal-content">
+        <button class="modal-close" onclick="App.closeModal('register')">&times;</button>
+        <h2>Create Account</h2>
+        <form id="registerForm" onsubmit="Auth.register(event)">
+          <div class="form-group">
+            <label for="registerUsername">Username</label>
+            <input type="text" id="registerUsername" required minlength="3" maxlength="20" placeholder="3-20 characters">
+          </div>
+          <div class="form-group">
+            <label for="registerPassword">Password</label>
+            <input type="password" id="registerPassword" required minlength="6" placeholder="6+ characters">
+          </div>
+          <div class="form-error" id="registerError"></div>
+          <button type="submit" class="btn btn-primary btn-full">Create Account</button>
+        </form>
+        <p class="modal-switch">Already have an account? <button onclick="App.switchModal('register', 'login')">Login</button></p>
+      </div>
+    </div>
+
+    
+    <div id="editProfileModal" class="modal hidden">
+      <div class="modal-content modal-wide">
+        <button class="modal-close" onclick="App.closeModal('editProfile')">&times;</button>
+        <h2>Edit Profile</h2>
+        
+        <div class="edit-profile-layout">
+          
+          <div class="edit-profile-form">
+            <form id="editProfileForm" onsubmit="Profile.save(event)">
+              <div class="form-group">
+                <label>Banner</label>
+                <div class="banner-upload">
+                  <div id="bannerPreviewSmall" class="banner-preview-small" onclick="Profile.openBannerCrop()"></div>
+                  <input type="file" id="bannerInput" accept="image/*,image/gif" onchange="Profile.handleBannerSelect(event)" style="display:none;">
+                  <div class="banner-upload-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('bannerInput').click()">Upload</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="Profile.clearBanner()">Remove</button>
+                  </div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Profile Picture</label>
+                <div class="avatar-upload">
+                  <div id="avatarPreview" class="avatar-preview"></div>
+                  <input type="file" id="avatarInput" accept="image/*" onchange="Profile.handleAvatarSelect(event)" style="display:none;">
+                  <div class="avatar-upload-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('avatarInput').click()">Change</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="Profile.clearAvatar()">Remove</button>
+                  </div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="editDisplayName">Display Name</label>
+                <input type="text" id="editDisplayName" maxlength="50" placeholder="Your display name" oninput="Profile.updatePreview()">
+              </div>
+              <div class="form-group">
+                <label for="editStatus">Status</label>
+                <div class="status-input-row">
+                  <input type="text" id="editStatus" maxlength="100" placeholder="What's on your mind?" oninput="Profile.updatePreview()">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="Profile.clearStatus()" title="Clear status">✕</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="editPronouns">Pronouns</label>
+                <input type="text" id="editPronouns" maxlength="50" placeholder="e.g., they/them" oninput="Profile.updatePreview()">
+              </div>
+              <div class="form-group bio-input-wrapper">
+                <label for="editBio">About Me</label>
+                <textarea id="editBio" maxlength="500" rows="3" placeholder="Tell us about yourself... Type : for special codes!" oninput="Profile.handleBioInput(event)" onkeydown="Profile.handleBioKeydown(event)"></textarea>
+                <div id="bioAutocomplete" class="bio-autocomplete hidden"></div>
+                <span class="form-hint">Type <strong>:</strong> to see available codes like :timezone: :country: :time:</span>
+              </div>
+              <div class="form-group">
+                <label>Profile Theme</label>
+                <div class="color-picker-row">
+                  <div class="color-option">
+                    <div class="color-input-group">
+                      <input type="color" id="editPrimaryColor" value="#1a1a2e" onchange="Profile.syncColorInput('primary')">
+                      <input type="text" id="editPrimaryHex" value="#1a1a2e" maxlength="7" class="hex-input" oninput="Profile.syncHexInput('primary')">
+                    </div>
+                    <span>Primary</span>
+                  </div>
+                  <div class="color-option">
+                    <div class="color-input-group">
+                      <input type="color" id="editAccentColor" value="#4f46e5" onchange="Profile.syncColorInput('accent')">
+                      <input type="text" id="editAccentHex" value="#4f46e5" maxlength="7" class="hex-input" oninput="Profile.syncHexInput('accent')">
+                    </div>
+                    <span>Accent</span>
+                  </div>
+                </div>
+              </div>
+              <div class="form-group admin-badge-toggle hidden" id="adminBadgeToggle">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="editShowAdminBadge" checked onchange="Profile.updatePreview()">
+                  <span>Show admin badge on profile</span>
+                </label>
+              </div>
+              <div class="form-error" id="editProfileError"></div>
+              <div class="form-actions-sticky">
+                <button type="submit" class="btn btn-primary btn-full">Save Changes</button>
+              </div>
+            </form>
+          </div>
+          
+          
+          <div class="edit-profile-preview">
+            <label>Preview</label>
+            <div id="profilePreviewCard" class="profile-preview-card"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    
+    <div id="bannerCropModal" class="modal hidden">
+      <div class="modal-content modal-crop">
+        <button class="modal-close" onclick="Profile.closeCropModal('banner')">&times;</button>
+        <h2>Crop Banner</h2>
+        <div class="crop-container">
+          <div class="crop-image-wrapper" id="bannerCropWrapper">
+            <img id="bannerCropImage" src="" alt="Crop preview">
+            <div class="crop-darkened-top"></div>
+            <div class="crop-darkened-bottom"></div>
+            <div class="crop-frame-banner" id="bannerCropFrame"></div>
+          </div>
+        </div>
+        <div class="crop-controls">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/></svg>
+          <input type="range" id="bannerCropZoom" min="1" max="3" step="0.01" value="1" oninput="Profile.updateCropZoom('banner')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/><path d="M11 8v6"/></svg>
+        </div>
+        <div class="modal-buttons">
+          <button class="btn btn-ghost" onclick="Profile.resetCrop('banner')">Reset</button>
+          <button class="btn btn-ghost" onclick="Profile.closeCropModal('banner')">Cancel</button>
+          <button class="btn btn-primary" onclick="Profile.applyCrop('banner')">Apply</button>
+        </div>
+      </div>
+    </div>
+
+    
+    <div id="avatarCropModal" class="modal hidden">
+      <div class="modal-content modal-crop">
+        <button class="modal-close" onclick="Profile.closeCropModal('avatar')">&times;</button>
+        <h2>Crop Profile Picture</h2>
+        <div class="crop-container">
+          <div class="crop-image-wrapper crop-wrapper-square" id="avatarCropWrapper">
+            <img id="avatarCropImage" src="" alt="Crop preview">
+            <div class="crop-overlay-circle"></div>
+            <div class="crop-frame crop-frame-circle" id="avatarCropFrame"></div>
+          </div>
+        </div>
+        <div class="crop-controls">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/></svg>
+          <input type="range" id="avatarCropZoom" min="1" max="3" step="0.01" value="1" oninput="Profile.updateCropZoom('avatar')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/><path d="M11 8v6"/></svg>
+        </div>
+        <div class="modal-buttons">
+          <button class="btn btn-ghost" onclick="Profile.resetCrop('avatar')">Reset</button>
+          <button class="btn btn-ghost" onclick="Profile.closeCropModal('avatar')">Cancel</button>
+          <button class="btn btn-primary" onclick="Profile.applyCrop('avatar')">Apply</button>
+        </div>
+      </div>
+    </div>
+
+    
+    <div id="onlineUsersModal" class="modal hidden">
+      <div class="modal-content">
+        <button class="modal-close" onclick="App.closeModal('onlineUsers')">&times;</button>
+        <h2>Online Players</h2>
+        <div class="online-users-list" id="onlineUsersList"></div>
+      </div>
+    </div>
+
+    
+    <div id="liveRacesModal" class="modal hidden">
+      <div class="modal-content modal-wide">
+        <button class="modal-close" onclick="App.closeModal('liveRaces')">&times;</button>
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24" style="vertical-align: middle; margin-right: 8px; color: var(--error);">
+            <circle cx="12" cy="12" r="10"/>
+            <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"/>
+          </svg>
+          Live Races
+        </h2>
+        <div class="live-races-list" id="liveRacesList">
+          <div class="loading-spinner">
+            <div class="loader-small"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div id="logoutModal" class="modal hidden">
+      <div class="modal-content modal-small">
+        <h2>Log Out</h2>
+        <p style="color: var(--text-secondary); margin-bottom: var(--space-lg);">Are you sure you want to log out?</p>
+        <div class="modal-buttons">
+          <button class="btn btn-ghost" onclick="App.closeModal('logout')">Cancel</button>
+          <button class="btn btn-primary" onclick="Auth.confirmLogout()">Log Out</button>
+        </div>
+      </div>
+    </div>
+
+    
+    <div id="friendsListModal" class="modal hidden">
+      <div class="modal-content">
+        <button class="modal-close" onclick="App.closeModal('friendsList')">&times;</button>
+        <h2 id="friendsListTitle">Friends</h2>
+        <div class="friends-modal-list" id="friendsListContent"></div>
+      </div>
+    </div>
+
+    
+    <div id="adminBadgesModal" class="modal hidden">
+      <div class="modal-content">
+        <button class="modal-close" onclick="Admin.closeBadgesModal()">&times;</button>
+        <h2>Manage Badges</h2>
+        <div id="adminBadgesContent"></div>
+      </div>
+    </div>
+
+    
+    <div id="adminUserOptionsModal" class="modal hidden">
+      <div class="modal-content modal-lg">
+        <button class="modal-close" onclick="Admin.closeUserOptions()">&times;</button>
+        <h2>User Options</h2>
+        <div id="adminUserOptionsContent"></div>
+      </div>
+    </div>
+
+    
+    <div id="createLobbyModal" class="modal hidden">
+      <div class="modal-content modal-lobby">
+        <button class="modal-close" onclick="Game.closeCreateLobby()">&times;</button>
+        <div class="modal-header-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </div>
+        <h2>Create Custom Lobby</h2>
+        <p class="modal-subtitle">Set up your own game room</p>
+        <form id="createLobbyForm" onsubmit="Game.createLobby(event)">
+          <div class="form-group">
+            <label for="lobbyName">Lobby Name</label>
+            <input type="text" id="lobbyName" placeholder="My Lobby" maxlength="30" required>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="lobbyMode">Game Mode</label>
+              <select id="lobbyMode">
+                <option value="classic">🏁 Classic Race</option>
+                <option value="squidgame">🎭 Squid Game</option>
+                <option value="suddendeath">⚡ Sudden Death</option>
+                <option value="marathon">🏃 Marathon</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="lobbyMaxPlayers">Max Players</label>
+              <select id="lobbyMaxPlayers">
+                <option value="2">2 Players</option>
+                <option value="3">3 Players</option>
+                <option value="4" selected>4 Players</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="lobbyPrivate">
+              <span>Private Lobby</span>
+              <span class="checkbox-hint">Only friends with the link can join</span>
+            </label>
+          </div>
+          <div class="form-error" id="createLobbyError"></div>
+          <button type="submit" class="btn btn-primary btn-full">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            Create & Join Lobby
+          </button>
+        </form>
+      </div>
+    </div>
+
+    
+    
+    <div id="toastContainer" class="toast-container"></div>
+  </div>
+
+  
+  <div class="achievement-modal-overlay" id="achievementModalOverlay" onclick="Profile.closeAchievementModal(event)">
+    <div class="achievement-modal" id="achievementModal">
+      <div class="achievement-modal-header">
+        <div class="achievement-modal-icon" id="achievementModalIcon"></div>
+        <h3 class="achievement-modal-title" id="achievementModalTitle"></h3>
+      </div>
+      <div class="achievement-modal-body">
+        <p class="achievement-modal-desc" id="achievementModalDesc"></p>
+        <span class="achievement-modal-category" id="achievementModalCategory"></span>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/leaderboard.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/social.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
