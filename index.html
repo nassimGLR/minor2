@@ -4,6 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Typers</title>
+  <style id="boot-critical">
+    html:not(.app-ready) #authNav,
+    html:not(.app-ready) #userNav {
+      visibility: hidden !important;
+    }
+    html:not(.app-ready) body {
+      transition: none !important;
+    }
+    html.dark-mode {
+      color-scheme: dark;
+    }
+    html.dark-mode body {
+      background: #0a0a0a;
+      color: #f0f0f0;
+    }
+  </style>
+  <script>
+    (function() {
+      try {
+        if (localStorage.getItem('darkMode') === 'true') {
+          document.documentElement.classList.add('dark-mode');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script>
     // Dynamically set base URL for assets
     (function() {
@@ -556,14 +581,14 @@
                 <div class="color-picker-row">
                   <div class="color-option">
                     <div class="color-input-group">
-                      <input type="color" id="editPrimaryColor" value="#1a1a2e" onchange="Profile.syncColorInput('primary')">
+                      <input type="color" id="editPrimaryColor" value="#1a1a2e" oninput="Profile.syncColorInput('primary')">
                       <input type="text" id="editPrimaryHex" value="#1a1a2e" maxlength="7" class="hex-input" oninput="Profile.syncHexInput('primary')">
                     </div>
                     <span>Primary</span>
                   </div>
                   <div class="color-option">
                     <div class="color-input-group">
-                      <input type="color" id="editAccentColor" value="#4f46e5" onchange="Profile.syncColorInput('accent')">
+                      <input type="color" id="editAccentColor" value="#4f46e5" oninput="Profile.syncColorInput('accent')">
                       <input type="text" id="editAccentHex" value="#4f46e5" maxlength="7" class="hex-input" oninput="Profile.syncHexInput('accent')">
                     </div>
                     <span>Accent</span>

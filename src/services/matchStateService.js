@@ -20,6 +20,33 @@ async function markPlayerActive(matchId, sessionId) {
   await promisePool.execute('UPDATE match_players SET last_ping = NOW() WHERE match_id = ? AND session_id = ?', [matchId, sessionId]);
 }
 
+async function finishMatchIfAllDone(matchId, connection = promisePool) {
+  const [countRows] = await connection.execute(
+    `
+      SELECT COUNT(*) AS total,
+             SUM(finished OR eliminated OR left_match) AS done,
+             SUM(CASE WHEN is_ai = 0 THEN 1 ELSE 0 END) AS humans,
+             SUM(CASE WHEN is_ai = 0 AND (finished OR eliminated OR left_match) THEN 1 ELSE 0 END) AS humans_done
+      FROM match_players
+      WHERE match_id = ?
+    `,
+    [matchId]
+  );
+
+  const counts = countRows[0] || {};
+  const total = Number(counts.total || 0);
+  const done = Number(counts.done || 0);
+  const humans = Number(counts.humans || 0);
+  const humansDone = Number(counts.humans_done || 0);
+
+  if ((total > 0 && total === done) || (humans > 0 && humans === humansDone)) {
+    await connection.execute("UPDATE matches SET status = 'finished', finished_at = NOW() WHERE match_id = ?", [matchId]);
+    return true;
+  }
+
+  return false;
+}
+
 async function getMatchSnapshot(matchId) {
   const nowMs = Date.now();
 
@@ -357,6 +384,34 @@ async function updatePlayerProgress(req, payload) {
     return { success: true, finished: true };
   }
 
+  if (match.game_mode === 'suddendeath' && errors > Number(player.errors || 0)) {
+    const [finishedRows] = await promisePool.execute(
+      'SELECT COUNT(*) AS count FROM match_players WHERE match_id = ? AND (finished = 1 OR eliminated = 1 OR left_match = 1)',
+      [matchId]
+    );
+    const [totalRows] = await promisePool.execute('SELECT COUNT(*) AS count FROM match_players WHERE match_id = ?', [matchId]);
+    const finishedCount = Number(finishedRows[0]?.count || 0);
+    const totalPlayers = Number(totalRows[0]?.count || 0);
+    const placement = Math.max(1, totalPlayers - finishedCount);
+
+    await promisePool.execute(
+      `
+        UPDATE match_players
+        SET eliminated = 1, placement = ?, wpm = ?, accuracy = ?, errors = ?, last_update = NOW(), last_ping = NOW()
+        WHERE id = ?
+      `,
+      [placement, wpm, accuracy, errors, player.id]
+    );
+
+    await finishMatchIfAllDone(matchId);
+
+    return {
+      success: true,
+      eliminated: true,
+      message: 'ELIMINATED! No mistakes allowed in Sudden Death!'
+    };
+  }
+
   if (match.game_mode === 'squidgame' && match.squid_game_state === 'red' && currentIndex > Number(player.current_index || 0)) {
     const [finishedRows] = await promisePool.execute(
       'SELECT COUNT(*) AS count FROM match_players WHERE match_id = ? AND (finished = 1 OR eliminated = 1)',
@@ -379,6 +434,8 @@ async function updatePlayerProgress(req, payload) {
         player.user_id
       ]);
     }
+
+    await finishMatchIfAllDone(matchId);
 
     return {
       success: true,
@@ -411,5 +468,6 @@ module.exports = {
   getMatchSnapshot,
   getMatchStateForRequest,
   markPlayerActive,
+  finishMatchIfAllDone,
   updatePlayerProgress
 };

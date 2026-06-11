@@ -8,7 +8,7 @@ async function run() {
 
   if (drop) {
     console.log('Dropping existing tables...');
-    await promisePool.query('SET FOREIGN_KEY_CHECKS = 0');
+    await promisePool.query('PRAGMA foreign_keys = OFF');
     const tables = [
       'custom_badges',
       'user_badges',
@@ -22,14 +22,13 @@ async function run() {
       'user_stats',
       'users',
       'texts',
-      'active_sessions',
-      'node_sessions'
+      'active_sessions'
     ];
 
     for (const table of tables) {
       await promisePool.query(`DROP TABLE IF EXISTS ${table}`);
     }
-    await promisePool.query('SET FOREIGN_KEY_CHECKS = 1');
+    await promisePool.query('PRAGMA foreign_keys = ON');
     console.log('Dropped existing tables.');
   }
 

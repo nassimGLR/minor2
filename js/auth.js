@@ -21,6 +21,7 @@ const Auth = {
       
       if (data.success) {
         App.user = data.user;
+        try { localStorage.setItem('authHint', '1'); } catch (e) {}
         App.updateAuthUI(true);
         App.closeModal('register');
         App.toast('Welcome to Typers!', 'success');
@@ -53,6 +54,7 @@ const Auth = {
       
       if (data.success) {
         App.user = data.user;
+        try { localStorage.setItem('authHint', '1'); } catch (e) {}
         App.updateAuthUI(true);
         App.closeModal('login');
         App.toast('Welcome back, ' + data.user.username + '!', 'success');
@@ -88,6 +90,7 @@ const Auth = {
     try {
       await fetch(App.api('auth/logout.php'));
       App.user = null;
+      try { localStorage.removeItem('authHint'); } catch (e) {}
       App.updateAuthUI(false);
       document.getElementById('adminNavLink').classList.add('hidden');
       App.navigate('home');

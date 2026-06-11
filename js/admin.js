@@ -797,11 +797,11 @@ const Admin = {
           <h3 style="margin-bottom: var(--space-md)">Server Information</h3>
           <div class="system-info">
             <div class="system-row">
-              <span class="system-label">PHP Version</span>
-              <span class="system-value">${sys.phpVersion}</span>
+              <span class="system-label">Runtime Version</span>
+              <span class="system-value">${sys.runtimeVersion}</span>
             </div>
             <div class="system-row">
-              <span class="system-label">MySQL Version</span>
+              <span class="system-label">SQLite Version</span>
               <span class="system-value">${sys.dbVersion || 'N/A'}</span>
             </div>
             <div class="system-row">

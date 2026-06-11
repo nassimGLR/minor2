@@ -770,6 +770,8 @@ const Game = {
   },
 
   handleElimination() {
+    if (this.isEliminated) return;
+
     this.isEliminated = true;
     this.isRacing = false;
     this.stopTimer();

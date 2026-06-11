@@ -3,8 +3,9 @@ const express = require('express');
 const { promisePool, withTransaction } = require('../db/pool');
 const { jsonResponse } = require('../utils/response');
 const { sanitize, generateUUID } = require('../utils/helpers');
-const { getCurrentUser, getOnlineCount, getActiveMatchCount, cleanupSessions } = require('../services/sessionService');
+const { getCurrentUser, getGuestUsername, getOnlineCount, getActiveMatchCount, cleanupSessions } = require('../services/sessionService');
 const { getRandomText } = require('../services/randomText');
+const { finishMatchIfAllDone } = require('../services/matchStateService');
 const { checkAchievements, awardAchievement, updateStreak } = require('../services/achievementsService');
 const { env } = require('../config/env');
 const { isDbUnavailable } = require('../utils/db');
@@ -29,12 +30,11 @@ router.post('/find-match', async (req, res) => {
   const requestedMode = req.body?.mode;
   const mode = ['classic', 'squidgame', 'suddendeath', 'marathon'].includes(requestedMode) ? requestedMode : 'classic';
 
-  const user = await getCurrentUser(req, false);
-  const userId = user ? user.id : null;
-  const sessionId = req.sessionID;
-  const username = user ? user.username : `Guest_${sessionId.slice(0, 5)}`;
-
   try {
+    const user = await getCurrentUser(req, false);
+    const userId = user ? user.id : null;
+    const sessionId = req.sessionID;
+    const username = user ? user.username : getGuestUsername(req);
     await promisePool.query(
       "UPDATE matches SET status = 'finished' WHERE status IN ('waiting', 'countdown') AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE) AND (is_private = 0 OR is_private IS NULL)"
     );
@@ -163,7 +163,18 @@ router.post('/find-match', async (req, res) => {
       created: true
     });
   } catch (error) {
-    return jsonResponse(res, { success: false, message: `Server error: ${error.message}` }, 500);
+    if (isDbUnavailable(error)) {
+      return jsonResponse(
+        res,
+        {
+          success: false,
+          message: 'Database unavailable. Run npm run migrate, then restart the server.'
+        },
+        503
+      );
+    }
+    const reason = error.message || error.code || 'unknown';
+    return jsonResponse(res, { success: false, message: `Server error: ${reason}` }, 500);
   }
 });
 
@@ -177,7 +188,7 @@ router.post('/join-challenge', async (req, res) => {
   const user = await getCurrentUser(req, false);
   const userId = user ? user.id : null;
   const sessionId = req.sessionID;
-  const username = user ? user.username : `Guest_${sessionId.slice(0, 5)}`;
+  const username = user ? user.username : getGuestUsername(req);
 
   try {
     const match = await getMatch(matchId);
@@ -323,6 +334,19 @@ router.all('/lobbies', async (req, res) => {
   try {
     switch (action) {
       case 'list': {
+        await promisePool.query(
+          `
+            DELETE FROM matches
+            WHERE status = 'waiting'
+              AND is_private = 0
+              AND match_id NOT IN (
+                SELECT DISTINCT match_id
+                FROM match_players
+                WHERE is_ai = 0
+              )
+          `
+        );
+
         const [lobbies] = await promisePool.query(
           `
             SELECT m.match_id, m.game_mode, m.lobby_name, m.max_players, m.created_by, m.created_at,
@@ -337,7 +361,7 @@ router.all('/lobbies', async (req, res) => {
         );
 
         const available = lobbies
-          .filter((lobby) => Number(lobby.player_count) < Number(lobby.max_players || 4))
+          .filter((lobby) => Number(lobby.player_count) > 0 && Number(lobby.player_count) < Number(lobby.max_players || 4))
           .map((lobby) => ({
             matchId: lobby.match_id,
             mode: lobby.game_mode,
@@ -364,7 +388,7 @@ router.all('/lobbies', async (req, res) => {
         const user = await getCurrentUser(req, false);
         const userId = user ? user.id : null;
         const sessionId = req.sessionID;
-        const username = user ? user.username : `Guest_${sessionId.slice(0, 5)}`;
+        const username = user ? user.username : getGuestUsername(req);
 
         const lobbyName = nameInput || (user ? `${username}'s Lobby` : 'Custom Lobby');
         const text = getRandomText('sentences');
@@ -469,6 +493,8 @@ router.post('/leave', async (req, res) => {
   }
 
   try {
+    const user = await getCurrentUser(req, false);
+    const userId = user ? user.id : null;
     const [matchRows] = await promisePool.execute('SELECT status FROM matches WHERE match_id = ? LIMIT 1', [matchId]);
     const match = matchRows[0];
 
@@ -477,7 +503,11 @@ router.post('/leave', async (req, res) => {
     }
 
     if (match.status === 'waiting') {
-      await promisePool.execute('DELETE FROM match_players WHERE match_id = ? AND session_id = ?', [matchId, sessionId]);
+      await promisePool.execute('DELETE FROM match_players WHERE match_id = ? AND (session_id = ? OR user_id = ?)', [
+        matchId,
+        sessionId,
+        userId
+      ]);
 
       const [countRows] = await promisePool.execute('SELECT COUNT(*) AS count FROM match_players WHERE match_id = ? AND is_ai = 0', [
         matchId
@@ -493,9 +523,9 @@ router.post('/leave', async (req, res) => {
         `
           UPDATE match_players
           SET left_match = 1, finished = 1, finish_time = 999999, wpm = 0, accuracy = 0
-          WHERE match_id = ? AND session_id = ? AND finished = 0
+          WHERE match_id = ? AND (session_id = ? OR user_id = ?) AND finished = 0
         `,
-        [matchId, sessionId]
+        [matchId, sessionId, userId]
       );
 
       const [activeRows] = await promisePool.execute(
@@ -884,6 +914,34 @@ router.post('/update-progress', async (req, res) => {
       return jsonResponse(res, { success: true, finished: true });
     }
 
+    if (match.game_mode === 'suddendeath' && errors > Number(player.errors || 0)) {
+      const [finishedRows] = await promisePool.execute(
+        'SELECT COUNT(*) AS count FROM match_players WHERE match_id = ? AND (finished = 1 OR eliminated = 1 OR left_match = 1)',
+        [matchId]
+      );
+      const [totalRows] = await promisePool.execute('SELECT COUNT(*) AS count FROM match_players WHERE match_id = ?', [matchId]);
+      const finishedCount = Number(finishedRows[0]?.count || 0);
+      const totalPlayers = Number(totalRows[0]?.count || 0);
+      const placement = Math.max(1, totalPlayers - finishedCount);
+
+      await promisePool.execute(
+        `
+          UPDATE match_players
+          SET eliminated = 1, placement = ?, wpm = ?, accuracy = ?, errors = ?, last_update = NOW(), last_ping = NOW()
+          WHERE id = ?
+        `,
+        [placement, wpm, accuracy, errors, player.id]
+      );
+
+      await finishMatchIfAllDone(matchId);
+
+      return jsonResponse(res, {
+        success: true,
+        eliminated: true,
+        message: 'ELIMINATED! No mistakes allowed in Sudden Death!'
+      });
+    }
+
     if (match.game_mode === 'squidgame' && match.squid_game_state === 'red') {
       if (currentIndex > Number(player.current_index || 0)) {
         const [finishedRows] = await promisePool.execute(
@@ -908,6 +966,8 @@ router.post('/update-progress', async (req, res) => {
             [player.user_id]
           );
         }
+
+        await finishMatchIfAllDone(matchId);
 
         return jsonResponse(res, {
           success: true,

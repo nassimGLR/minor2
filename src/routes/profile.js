@@ -10,6 +10,7 @@ const { requireAuth } = require('../middleware/auth');
 const { getCurrentUser } = require('../services/sessionService');
 const { getUserAchievements } = require('../services/achievementsService');
 const { getAllBadges } = require('../services/badgesService');
+const { cropAnimatedGif } = require('../services/gifCropService');
 const { env } = require('../config/env');
 
 const router = express.Router();
@@ -320,7 +321,12 @@ router.post('/avatar', requireAuth, upload.single('avatar'), async (req, res) =>
       await removeFileIfExists(path.join(env.AVATARS_DIR, path.basename(oldPicture)));
     }
 
-    await fs.promises.writeFile(targetPath, req.file.buffer);
+    const outputBuffer =
+      req.file.mimetype === 'image/gif' && req.body?.crop
+        ? await cropAnimatedGif(req.file.buffer, req.body.crop, { outputWidth: 512, outputHeight: 512 })
+        : req.file.buffer;
+
+    await fs.promises.writeFile(targetPath, outputBuffer);
 
     const pictureUrl = `uploads/avatars/${filename}`;
     await promisePool.execute('UPDATE users SET profile_picture = ? WHERE id = ?', [pictureUrl, req.user.id]);
@@ -365,12 +371,18 @@ router.post('/banner', requireAuth, upload.single('banner'), async (req, res) =>
       await removeFileIfExists(path.resolve(env.ROOT_DIR, oldBanner));
     }
 
-    const extension = (path.extname(req.file.originalname).replace('.', '') || 'png').toLowerCase();
+    const extension =
+      req.file.mimetype === 'image/gif' ? 'gif' : (path.extname(req.file.originalname).replace('.', '') || 'png').toLowerCase();
     const filename = `banner_${req.user.id}_${Math.floor(Date.now() / 1000)}.${extension}`;
     const targetPath = path.join(env.BANNERS_DIR, filename);
     const relativePath = `uploads/banners/${filename}`;
 
-    await fs.promises.writeFile(targetPath, req.file.buffer);
+    const outputBuffer =
+      req.file.mimetype === 'image/gif' && req.body?.crop
+        ? await cropAnimatedGif(req.file.buffer, req.body.crop, { outputWidth: 1500, outputHeight: 300 })
+        : req.file.buffer;
+
+    await fs.promises.writeFile(targetPath, outputBuffer);
     await promisePool.execute('UPDATE users SET profile_banner = ? WHERE id = ?', [relativePath, req.user.id]);
 
     return jsonResponse(res, {

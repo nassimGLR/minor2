@@ -492,7 +492,7 @@ router.all('/system', async (req, res) => {
     return jsonResponse(res, {
       success: true,
       system: {
-        phpVersion: `Node.js ${process.version}`,
+        runtimeVersion: `Node.js ${process.version}`,
         serverTime: new Date().toISOString().slice(0, 19).replace('T', ' '),
         dbVersion,
         dbSize: `${dbSize} MB`,

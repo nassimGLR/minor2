@@ -43,19 +43,21 @@ const Leaderboard = {
       return stats[this.currentSort];
     };
 
-    const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
-    const podiumPositions = ['second', 'first', 'third'];
+    const podiumEntries = [
+      { player: top3[1], position: 'second', rank: 2 },
+      { player: top3[0], position: 'first', rank: 1 },
+      { player: top3[2], position: 'third', rank: 3 }
+    ].filter(entry => entry.player);
     
     const podiumHtml = `
       <div class="leaderboard-podium">
-        ${podiumOrder.map((player, i) => {
-          if (!player) return '';
-          const pos = podiumPositions[i];
+        ${podiumEntries.map(({ player, position, rank }) => {
+          const pos = position;
           const avatar = player.profilePicture
             ? `<img src="${player.profilePicture}" alt="">`
             : App.getInitials(player.username);
           const stat = getStatValue(player);
-          const rankNum = pos === 'first' ? 1 : pos === 'second' ? 2 : 3;
+          const rankNum = player.rank || rank;
           
           return `
             <div class="podium-player podium-${pos}" onclick="App.navigate('profile/${player.username}')">

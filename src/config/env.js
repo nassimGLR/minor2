@@ -2,13 +2,12 @@ const path = require('path');
 
 const env = {
   NODE_ENV: process.env.NODE_ENV || 'development',
+  HOST: process.env.HOST || '0.0.0.0',
   PORT: Number(process.env.PORT || 3000),
+  PUBLIC_URL: process.env.PUBLIC_URL || '',
 
-  DB_HOST: process.env.DB_HOST || 'localhost',
-  DB_PORT: Number(process.env.DB_PORT || 3306),
-  DB_NAME: process.env.DB_NAME || 'typerace',
-  DB_USER: process.env.DB_USER || 'database1',
-  DB_PASS: process.env.DB_PASS || 'Nasnas12!',
+  DATA_DIR: process.env.DATA_DIR || path.resolve(__dirname, '..', '..', 'data'),
+  SQLITE_PATH: process.env.SQLITE_PATH || path.resolve(__dirname, '..', '..', 'data', 'typerace.sqlite'),
 
   SESSION_SECRET: process.env.SESSION_SECRET || 'typers-node-session-secret',
   SESSION_LIFETIME: Number(process.env.SESSION_LIFETIME || 86400),

@@ -9,7 +9,7 @@ function isDbUnavailable(error) {
   }
 
   const message = String(error.message || '');
-  if (/ECONNREFUSED|can't connect to mysql|connection lost|enotfound|etimedout/i.test(message)) {
+  if (/ECONNREFUSED|can't connect to mysql|sqlite|database is locked|connection lost|enotfound|etimedout/i.test(message)) {
     return true;
   }
 

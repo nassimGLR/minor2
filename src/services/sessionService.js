@@ -1,6 +1,32 @@
+const crypto = require('crypto');
+
 const { promisePool } = require('../db/pool');
 
+const ONLINE_WINDOW_SECONDS = 45;
+const SESSION_PRUNE_SECONDS = 120;
+
+function ensureGuestSession(req) {
+  if (!req.session) {
+    return null;
+  }
+
+  if (!req.session.guest_id) {
+    req.session.guest_id = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  }
+
+  return req.session.guest_id;
+}
+
+function getGuestUsername(req) {
+  const guestId = ensureGuestSession(req) || String(req.sessionID || '').replace(/[^a-z0-9]/gi, '').slice(0, 12);
+  return `Guest_${guestId.slice(0, 5)}`;
+}
+
 async function updateSession(req, userId = null) {
+  if (!userId) {
+    ensureGuestSession(req);
+  }
+
   const sessionId = req.sessionID;
   const ipAddress = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
 
@@ -51,15 +77,16 @@ async function getOnlineCount() {
     `
       SELECT
         (
-          SELECT COUNT(*)
-          FROM users
-          WHERE is_online = 1 OR last_active > DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+          SELECT COUNT(DISTINCT user_id)
+          FROM active_sessions
+          WHERE user_id IS NOT NULL
+            AND last_ping > DATE_SUB(NOW(), INTERVAL ${ONLINE_WINDOW_SECONDS} SECOND)
         ) +
         (
           SELECT COUNT(DISTINCT session_id)
           FROM active_sessions
           WHERE user_id IS NULL
-            AND last_ping > DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+            AND last_ping > DATE_SUB(NOW(), INTERVAL ${ONLINE_WINDOW_SECONDS} SECOND)
         ) AS count
     `
   );
@@ -75,9 +102,39 @@ async function getActiveMatchCount() {
   return Number(rows[0]?.count || 0);
 }
 
+async function isUserOnline(userId) {
+  const [rows] = await promisePool.execute(
+    `
+      SELECT COUNT(*) AS count
+      FROM active_sessions
+      WHERE user_id = ?
+        AND last_ping > DATE_SUB(NOW(), INTERVAL ${ONLINE_WINDOW_SECONDS} SECOND)
+    `,
+    [userId]
+  );
+
+  return Number(rows[0]?.count || 0) > 0;
+}
+
+async function resetPresenceOnStartup() {
+  await promisePool.query('DELETE FROM active_sessions');
+  await promisePool.query('UPDATE users SET is_online = 0');
+}
+
 async function cleanupSessions() {
-  await promisePool.query('DELETE FROM active_sessions WHERE last_ping < DATE_SUB(NOW(), INTERVAL 10 MINUTE)');
-  await promisePool.query('UPDATE users SET is_online = 0 WHERE last_active < DATE_SUB(NOW(), INTERVAL 5 MINUTE)');
+  await promisePool.query(`DELETE FROM active_sessions WHERE last_ping < DATE_SUB(NOW(), INTERVAL ${SESSION_PRUNE_SECONDS} SECOND)`);
+  await promisePool.query(
+    `
+      UPDATE users
+      SET is_online = 0
+      WHERE id NOT IN (
+        SELECT DISTINCT user_id
+        FROM active_sessions
+        WHERE user_id IS NOT NULL
+          AND last_ping > DATE_SUB(NOW(), INTERVAL ${ONLINE_WINDOW_SECONDS} SECOND)
+      )
+    `
+  );
   await promisePool.query(
     `
       UPDATE matches
@@ -89,9 +146,13 @@ async function cleanupSessions() {
 }
 
 module.exports = {
+  ensureGuestSession,
+  getGuestUsername,
   updateSession,
   getCurrentUser,
   getOnlineCount,
   getActiveMatchCount,
+  isUserOnline,
+  resetPresenceOnStartup,
   cleanupSessions
 };

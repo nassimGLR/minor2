@@ -1424,6 +1424,7 @@ const Profile = {
       badges: this.currentProfile?.badges || [],
       isAdmin: this.currentProfile?.isAdmin || false,
       showAdminBadge: this.currentProfile?.showAdminBadge !== false,
+      friendCount: this.currentProfile?.friendCount || 0,
 
       timezone: this.currentProfile?.timezone || this.detectedTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
       country: this.currentProfile?.country || this.detectedCountry || this.getCountryFromTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone) || '',
@@ -1512,6 +1513,8 @@ const Profile = {
     
     const textColor = this.getContrastColor(primaryColor);
     const textSecondary = textColor === '#ffffff' ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.6)';
+    const textTertiary = textColor === '#ffffff' ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.4)';
+    const dividerColor = textColor === '#ffffff' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
     const bgTertiary = textColor === '#ffffff' ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.3)';
 
     const avatarPreviewEl = document.getElementById('avatarPreview');
@@ -1525,7 +1528,7 @@ const Profile = {
       if (b.type === 'image') {
         return `<img class="badge-img" src="${App.baseUrl}/${b.icon}" alt="${b.name}" title="${b.name}">`;
       }
-      return `<span class="badge-icon user-badge" style="color: ${b.color}">${b.icon}</span>`;
+      return `<span class="badge-svg custom-tooltip" data-tooltip="${b.name}" style="color: ${b.color}">${b.icon}</span>`;
     }).join('');
 
     const adminBadge = (this.previewData?.isAdmin && this.previewData?.showAdminBadge !== false)
@@ -1537,41 +1540,72 @@ const Profile = {
     const bannerUrl = hasBanner ? bannerPreview.style.backgroundImage.replace(/url\(['"]?([^'"]+)['"]?\)/, '$1') : '';
 
     let usernameLine = App.user.username;
-    if (pronouns) usernameLine += ` · ${pronouns}`;
+    if (pronouns) usernameLine += ` <span class="dot-separator">•</span> ${pronouns}`;
     
     const previewCard = document.getElementById('profilePreviewCard');
     previewCard.innerHTML = `
-      <div class="preview-card-wrapper" style="
-        --accent-color: ${accentColor};
-        --primary-color: ${primaryColor};
-      ">
-        <!-- Vivid gradient border -->
-        <div class="preview-gradient-border">
-          <!-- Softer gradient background fills entire card -->
-          <div class="preview-gradient-bg">
-            <!-- Banner overlay (if exists) -->
-            ${hasBanner ? `<div class="preview-banner-overlay" style="background-image: url(${bannerUrl})"></div>` : '<div class="preview-banner-space"></div>'}
-            
-            <!-- Avatar with cutout (shows background gradient through) -->
-            <div class="preview-avatar-section">
-              <div class="preview-avatar-cutout">
-                <div class="preview-avatar-inner" style="background: color-mix(in srgb, ${accentColor} 50%, ${primaryColor});">
+      <div class="discord-profile profile-editor-preview">
+        <div class="profile-card-border" style="
+          --primary-color: ${primaryColor};
+          --accent-color: ${accentColor};
+        ">
+          <div class="profile-card-full" style="
+            --primary-color: ${primaryColor};
+            --accent-color: ${accentColor};
+            --text-color: ${textColor};
+            --text-secondary: ${textSecondary};
+            --text-tertiary: ${textTertiary};
+            --divider-color: ${dividerColor};
+            --bg-tertiary: ${bgTertiary};
+          ">
+            <div class="profile-banner-area" ${hasBanner ? `style="background-image: url(${bannerUrl})"` : ''}></div>
+
+            <div class="profile-avatar-container">
+              <div class="avatar-cutout-wrapper">
+                <div class="profile-avatar-large">
                   ${avatar}
                 </div>
               </div>
             </div>
-            
-            <!-- Info -->
-            <div class="preview-info" style="color: ${textColor}">
-              <div class="preview-name">
-                ${displayName}
-                <span class="name-badges">${adminBadge}${badges}</span>
+
+            <div class="profile-info-section">
+              <div class="profile-names">
+                <h1 class="display-name">
+                  ${displayName}
+                  <span class="name-badges">${adminBadge}${badges}</span>
+                </h1>
+                <div class="username-row">
+                  <span class="username-tag">${usernameLine}</span>
+                </div>
               </div>
-              <div class="preview-username" style="color: ${textSecondary}">
-                ${usernameLine}
+
+              ${status ? `
+                <div class="status-message">
+                  <span class="status-emoji">💭</span> ${status}
+                </div>
+              ` : ''}
+
+              <div class="profile-divider"></div>
+
+              ${parsedBio ? `
+                <div class="profile-section-mini">
+                  <h3>ABOUT ME</h3>
+                  <p>${parsedBio}</p>
+                </div>
+              ` : ''}
+
+              <div class="profile-section-mini">
+                <h3>MEMBER SINCE</h3>
+                <p>${this.formatJoinDate(this.previewData?.createdAt)}</p>
               </div>
-              ${status ? `<div class="preview-status" style="background: ${bgTertiary}">💭 ${status}</div>` : ''}
-              ${parsedBio ? `<div class="preview-bio" style="color: ${textSecondary}">${parsedBio}</div>` : ''}
+
+              <div class="profile-divider"></div>
+
+              <div class="profile-meta-row">
+                <span class="meta-item"><strong>${this.previewData?.friendCount || this.currentProfile?.friendCount || 0}</strong> Friends</span>
+                <span class="meta-item"><strong>${this.previewData?.stats?.totalRaces || 0}</strong> Races</span>
+                <span class="meta-item"><strong>${this.previewData?.stats?.wins || 0}</strong> Wins</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1623,6 +1657,7 @@ const Profile = {
     bannerPreview.style.background = `linear-gradient(180deg, ${accentColor} 0%, ${primaryColor} 100%)`;
     this.previewData.clearBanner = true;
     this.previewData.newBannerFile = null;
+    this.previewData.newBannerCrop = null;
     this.updatePreview();
   },
 
@@ -1633,6 +1668,7 @@ const Profile = {
     avatarPreview.innerHTML = `<span class="avatar-letter-lg">${App.user.username.charAt(0).toUpperCase()}</span>`;
     this.previewData.clearAvatar = true;
     this.previewData.newAvatarFile = null;
+    this.previewData.newAvatarCrop = null;
     this.updatePreview();
   },
 
@@ -1672,24 +1708,6 @@ const Profile = {
   handleBannerSelect(event) {
     const file = event.target.files[0];
     if (file) {
-
-      if (file.type === 'image/gif') {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-
-          const bannerPreview = document.getElementById('bannerPreviewSmall');
-          bannerPreview.style.backgroundImage = `url(${e.target.result})`;
-
-          this.previewData.newBannerFile = file;
-          this.previewData.clearBanner = false;
-          
-          this.updatePreview();
-          App.toast('GIF uploaded! Animation preserved.', 'success');
-        };
-        reader.readAsDataURL(file);
-        return;
-      }
-      
       const reader = new FileReader();
       reader.onload = (e) => {
         this.cropData.banner = {
@@ -1708,47 +1726,6 @@ const Profile = {
   handleAvatarSelect(event) {
     const file = event.target.files[0];
     if (file) {
-
-      if (file.type === 'image/gif') {
-
-        const cropChoice = confirm(
-          '🎬 This is an animated GIF!\n\n' +
-          '• Click OK to crop it (animation will be lost)\n' +
-          '• Click Cancel to upload as-is (keeps animation)'
-        );
-        
-        if (cropChoice) {
-
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            this.cropData.avatar = {
-              originalSrc: e.target.result,
-              zoom: 1,
-              offsetX: 0,
-              offsetY: 0,
-              file: file
-            };
-            this.openCropModal('avatar');
-          };
-          reader.readAsDataURL(file);
-        } else {
-
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            const avatarPreview = document.getElementById('avatarPreview');
-            avatarPreview.innerHTML = `<img src="${e.target.result}" alt="Avatar">`;
-            
-            this.previewData.newAvatarFile = file;
-            this.previewData.clearAvatar = false;
-            
-            this.updatePreview();
-            App.toast('GIF uploaded with animation preserved!', 'success');
-          };
-          reader.readAsDataURL(file);
-        }
-        return;
-      }
-      
       const reader = new FileReader();
       reader.onload = (e) => {
         this.cropData.avatar = {
@@ -1892,15 +1869,48 @@ const Profile = {
     const cropWidth = frameRect.width * scaleX;
     const cropHeight = frameRect.height * scaleY;
 
+    const outputWidth = type === 'avatar' ? 512 : 1500;
+    const outputHeight = type === 'avatar' ? 512 : 300;
+
+    if (data.file?.type === 'image/gif') {
+      const crop = {
+        x: Math.max(0, cropX),
+        y: Math.max(0, cropY),
+        width: cropWidth,
+        height: cropHeight,
+        outputWidth,
+        outputHeight
+      };
+
+      if (type === 'banner') {
+        const bannerPreview = document.getElementById('bannerPreviewSmall');
+        bannerPreview.style.backgroundImage = `url(${data.originalSrc})`;
+        this.previewData.newBannerFile = data.file;
+        this.previewData.newBannerCrop = crop;
+        this.previewData.clearBanner = false;
+      } else {
+        const avatarPreview = document.getElementById('avatarPreview');
+        avatarPreview.innerHTML = `<img src="${data.originalSrc}" alt="Avatar">`;
+        this.previewData.newAvatarFile = data.file;
+        this.previewData.newAvatarCrop = crop;
+        this.previewData.clearAvatar = false;
+      }
+
+      this.updatePreview();
+      this.closeCropModal(type);
+      App.toast('GIF crop saved. Animation will be preserved when you save.', 'success');
+      return;
+    }
+
     const canvas = document.createElement('canvas');
     if (type === 'avatar') {
 
-      canvas.width = 512;
-      canvas.height = 512;
+      canvas.width = outputWidth;
+      canvas.height = outputHeight;
     } else {
 
-      canvas.width = 1500;
-      canvas.height = 300;
+      canvas.width = outputWidth;
+      canvas.height = outputHeight;
     }
     const ctx = canvas.getContext('2d');
 
@@ -1934,6 +1944,7 @@ const Profile = {
       bannerPreview.style.backgroundImage = `url(${canvas.toDataURL(mimeType)})`;
 
       this.previewData.newBannerFile = croppedFile;
+      this.previewData.newBannerCrop = null;
       this.previewData.clearBanner = false;
     } else {
 
@@ -1941,6 +1952,7 @@ const Profile = {
       avatarPreview.innerHTML = `<img src="${canvas.toDataURL(mimeType)}" alt="Avatar">`;
 
       this.previewData.newAvatarFile = croppedFile;
+      this.previewData.newAvatarCrop = null;
       this.previewData.clearAvatar = false;
     }
     
@@ -1971,6 +1983,9 @@ const Profile = {
       if (this.previewData?.newAvatarFile && !this.previewData?.clearAvatar) {
         const formData = new FormData();
         formData.append('avatar', this.previewData.newAvatarFile);
+        if (this.previewData.newAvatarCrop) {
+          formData.append('crop', JSON.stringify(this.previewData.newAvatarCrop));
+        }
         
         const avatarRes = await fetch(App.api('profile/avatar.php'), {
           method: 'POST',
@@ -1988,6 +2003,9 @@ const Profile = {
       if (this.previewData?.newBannerFile && !this.previewData?.clearBanner) {
         const formData = new FormData();
         formData.append('banner', this.previewData.newBannerFile);
+        if (this.previewData.newBannerCrop) {
+          formData.append('crop', JSON.stringify(this.previewData.newBannerCrop));
+        }
         
         const bannerRes = await fetch(App.api('profile/banner.php'), {
           method: 'POST',

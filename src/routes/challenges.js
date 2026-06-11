@@ -3,7 +3,7 @@ const express = require('express');
 const { promisePool } = require('../db/pool');
 const { jsonResponse } = require('../utils/response');
 const { sanitize, generateUUID } = require('../utils/helpers');
-const { getCurrentUser } = require('../services/sessionService');
+const { getCurrentUser, isUserOnline } = require('../services/sessionService');
 const { getRandomText } = require('../services/randomText');
 
 const router = express.Router();
@@ -22,34 +22,38 @@ router.all('/', async (req, res) => {
 
     await promisePool.query(
       `
-        UPDATE challenges c
-        JOIN users u ON c.challenged_id = u.id
-        SET c.status = 'expired'
-        WHERE c.status = 'pending'
-          AND u.last_active < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+        UPDATE challenges
+        SET status = 'expired'
+        WHERE status = 'pending'
+          AND challenged_id IN (
+            SELECT id
+            FROM users
+            WHERE last_active < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+          )
       `
     );
 
     await promisePool.query(
       `
-        UPDATE challenges c
-        LEFT JOIN matches m ON c.match_id = m.match_id
-        SET c.status = 'finished'
-        WHERE c.status = 'accepted'
-          AND (m.match_id IS NULL OR m.status = 'finished')
+        UPDATE challenges
+        SET status = 'finished'
+        WHERE status = 'accepted'
+          AND (
+            match_id NOT IN (SELECT match_id FROM matches)
+            OR match_id IN (SELECT match_id FROM matches WHERE status = 'finished')
+          )
       `
     );
 
     await promisePool.query(
       `
-        UPDATE challenges c
-        JOIN matches m ON c.match_id = m.match_id
-        SET c.status = 'expired'
-        WHERE c.status = 'accepted'
-          AND m.status = 'waiting'
+        UPDATE challenges
+        SET status = 'expired'
+        WHERE status = 'accepted'
+          AND match_id IN (SELECT match_id FROM matches WHERE status = 'waiting')
           AND NOT EXISTS (
             SELECT 1 FROM match_players mp
-            WHERE mp.match_id = m.match_id
+            WHERE mp.match_id = challenges.match_id
               AND mp.is_ai = 0
               AND mp.last_ping > DATE_SUB(NOW(), INTERVAL 30 SECOND)
           )
@@ -133,9 +137,7 @@ router.all('/', async (req, res) => {
           return jsonResponse(res, { success: false, message: 'Cannot challenge yourself' }, 400);
         }
 
-        const lastActive = new Date(targetUser.last_active).getTime();
-        const fiveMinutesAgo = Date.now() - 300000;
-        if (!lastActive || lastActive < fiveMinutesAgo) {
+        if (!(await isUserOnline(targetUser.id))) {
           return jsonResponse(res, { success: false, message: `${targetUser.username} is offline` }, 400);
         }
 

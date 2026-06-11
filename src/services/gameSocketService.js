@@ -1,4 +1,6 @@
 const { WebSocketServer, WebSocket } = require('ws');
+const { promisePool } = require('../db/pool');
+const { updateSession } = require('./sessionService');
 const {
   formatMatchSnapshot,
   getMatchSnapshot,
@@ -8,6 +10,7 @@ const {
 
 const TICK_MS = 250;
 const ACTIVE_PING_MS = 2000;
+const LOBBY_DISCONNECT_GRACE_MS = 1500;
 
 function sendJson(ws, payload) {
   if (ws.readyState === WebSocket.OPEN) {
@@ -18,6 +21,43 @@ function sendJson(ws, payload) {
 function attachGameSockets(server, sessionMiddleware) {
   const wss = new WebSocketServer({ noServer: true });
   const rooms = new Map();
+
+  function hasSessionInRoom(matchId, sessionId) {
+    const room = rooms.get(matchId);
+    if (!room) return false;
+    return [...room.clients].some((client) => client.request?.sessionID === sessionId && client.readyState === WebSocket.OPEN);
+  }
+
+  async function removeWaitingPlayerIfDisconnected(matchId, req, isSpectator) {
+    if (!matchId || isSpectator) return;
+
+    setTimeout(async () => {
+      if (hasSessionInRoom(matchId, req.sessionID)) return;
+
+      try {
+        const [matchRows] = await promisePool.execute('SELECT status FROM matches WHERE match_id = ? LIMIT 1', [matchId]);
+        const match = matchRows[0];
+        if (!match || match.status !== 'waiting') return;
+
+        const userId = req.session?.user_id || null;
+        await promisePool.execute(
+          'DELETE FROM match_players WHERE match_id = ? AND (session_id = ? OR user_id = ?)',
+          [matchId, req.sessionID, userId]
+        );
+
+        const [countRows] = await promisePool.execute('SELECT COUNT(*) AS count FROM match_players WHERE match_id = ? AND is_ai = 0', [
+          matchId
+        ]);
+
+        if (Number(countRows[0]?.count || 0) === 0) {
+          await promisePool.execute('DELETE FROM match_players WHERE match_id = ?', [matchId]);
+          await promisePool.execute('DELETE FROM matches WHERE match_id = ?', [matchId]);
+        }
+      } catch (error) {
+        console.error('Failed to clean up disconnected lobby player:', error.message || error);
+      }
+    }, LOBBY_DISCONNECT_GRACE_MS);
+  }
 
   function getRoom(matchId) {
     let room = rooms.get(matchId);
@@ -36,12 +76,18 @@ function attachGameSockets(server, sessionMiddleware) {
   function removeClient(ws) {
     if (!ws.room) return;
 
+    const matchId = ws.matchId;
+    const req = ws.request;
+    const isSpectator = ws.isSpectator;
+
     ws.room.clients.delete(ws);
     if (ws.room.clients.size === 0) {
       clearTimeout(ws.room.timer);
       rooms.delete(ws.room.matchId);
     }
     ws.room = null;
+
+    removeWaitingPlayerIfDisconnected(matchId, req, isSpectator);
   }
 
   async function tickRoom(room) {
@@ -57,6 +103,7 @@ function attachGameSockets(server, sessionMiddleware) {
           .filter((client) => !client.isSpectator && now - client.lastActiveWrite >= ACTIVE_PING_MS)
           .map(async (client) => {
             client.lastActiveWrite = now;
+            await updateSession(client.request, client.request.session?.user_id || null);
             await markPlayerActive(room.matchId, client.request.sessionID);
           })
       );
@@ -111,6 +158,7 @@ function attachGameSockets(server, sessionMiddleware) {
     room.clients.add(ws);
 
     if (!ws.isSpectator) {
+      await updateSession(ws.request, ws.request.session?.user_id || null);
       await markPlayerActive(matchId, ws.request.sessionID);
     }
 
@@ -156,6 +204,7 @@ function attachGameSockets(server, sessionMiddleware) {
         if (message.type === 'ping') {
           if (!ws.isSpectator) {
             ws.lastActiveWrite = Date.now();
+            await updateSession(req, req.session?.user_id || null);
             await markPlayerActive(ws.matchId, req.sessionID);
           }
           sendJson(ws, { type: 'pong' });

@@ -33,6 +33,7 @@ const App = {
       this.loadGlobalStats();
       this.startStatsPoll();
       this.startPresenceHeartbeat();
+      document.documentElement.classList.add('app-ready');
       document.body.classList.remove('app-loading');
     }
   },
@@ -118,7 +119,7 @@ const App = {
   },
 
   applyDarkMode() {
-    document.body.classList.toggle('dark-mode', this.darkMode);
+    document.documentElement.classList.toggle('dark-mode', this.darkMode);
     const themeText = document.getElementById('themeToggleText');
     if (themeText) {
       themeText.textContent = this.darkMode ? 'Light Mode' : 'Dark Mode';
@@ -248,6 +249,7 @@ const App = {
       
       if (data.authenticated) {
         this.user = data.user;
+        try { localStorage.setItem('authHint', '1'); } catch (e) {}
         this.updateAuthUI(true);
         
         
@@ -259,11 +261,13 @@ const App = {
         this.checkNotifications();
       } else {
         this.user = null;
+        try { localStorage.removeItem('authHint'); } catch (e) {}
         this.updateAuthUI(false);
       }
       return data;
     } catch (e) {
       console.error('Auth check failed:', e);
+      this.updateAuthUI(false);
       return null;
     }
   },
@@ -714,12 +718,12 @@ const App = {
     if (this.presenceInterval) return;
 
     this.pingPresence();
-    this.presenceInterval = setInterval(() => this.pingPresence(), 60000);
+    this.presenceInterval = setInterval(() => this.pingPresence(), 20000);
   },
 
   async pingPresence() {
     try {
-      const res = await fetch(this.api('auth/ping.php'));
+      const res = await fetch(this.api('auth/ping.php'), { credentials: 'same-origin' });
       const data = await res.json();
       if (data?.success) {
         this.updateLiveCounters(data.online, data.activeMatches);
@@ -1082,12 +1086,34 @@ const App = {
     const container = document.getElementById('toastContainer');
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.textContent = message;
+
+    const labels = {
+      success: 'Success',
+      error: 'Heads up',
+      warning: 'Warning',
+      info: 'Notice',
+      achievement: 'Achievement'
+    };
+
+    const body = document.createElement('span');
+    body.className = 'toast-body';
+
+    const title = document.createElement('span');
+    title.className = 'toast-title';
+    title.textContent = labels[type] || labels.info;
+
+    const text = document.createElement('span');
+    text.className = 'toast-message';
+    text.textContent = message;
+
+    body.appendChild(title);
+    body.appendChild(text);
+    toast.appendChild(body);
     container.appendChild(toast);
     
     setTimeout(() => {
       toast.style.opacity = '0';
-      toast.style.transform = 'translateX(100%)';
+      toast.style.transform = 'translateY(8px) scale(0.98)';
       setTimeout(() => toast.remove(), 300);
     }, 3000);
   },
@@ -1100,9 +1126,14 @@ const App = {
 
   formatDate(dateStr) {
     if (!dateStr) return 'Unknown';
-    const date = new Date(dateStr);
+    const normalizedDate = String(dateStr).includes('T')
+      ? dateStr
+      : `${String(dateStr).replace(' ', 'T')}Z`;
+    const date = new Date(normalizedDate);
+    if (Number.isNaN(date.getTime())) return 'Unknown';
+
     const now = new Date();
-    const diff = now - date;
+    const diff = Math.max(0, now - date);
     
     if (diff < 60000) return 'just now';
     if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
@@ -1117,4 +1148,8 @@ const App = {
   }
 };
 
-document.addEventListener('DOMContentLoaded', () => App.init());
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => App.init());
+} else {
+  App.init();
+}

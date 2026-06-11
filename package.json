@@ -1,7 +1,7 @@
 {
   "name": "typers-node-backend",
   "version": "1.0.0",
-  "description": "Typers backend migrated from PHP to Node.js + MySQL",
+  "description": "Typers backend migrated from PHP to Node.js + SQLite",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -15,10 +15,11 @@
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "express": "^5.1.0",
-    "express-mysql-session": "^3.0.3",
     "express-session": "^1.18.1",
+    "gifenc": "^1.0.3",
+    "gifuct-js": "^2.1.2",
     "multer": "^2.0.2",
-    "mysql2": "^3.15.3"
+    "ws": "^8.21.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.10",

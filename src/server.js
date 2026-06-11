@@ -2,12 +2,14 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const https = require('https');
+const os = require('os');
 const session = require('express-session');
-const MySQLStoreFactory = require('express-mysql-session');
 const cors = require('cors');
 
 const { env } = require('./config/env');
-const { pool } = require('./db/pool');
+const { promisePool } = require('./db/pool');
+const { resetPresenceOnStartup } = require('./services/sessionService');
 
 const authRouter = require('./routes/auth');
 const profileRouter = require('./routes/profile');
@@ -22,39 +24,10 @@ const { attachGameSockets } = require('./services/gameSocketService');
 
 const app = express();
 const server = http.createServer(app);
-const MySQLStore = MySQLStoreFactory(session);
-let didLogSessionStoreError = false;
 
 for (const directory of [env.UPLOADS_DIR, env.AVATARS_DIR, env.BANNERS_DIR, env.BADGES_DIR]) {
   fs.mkdirSync(directory, { recursive: true });
 }
-
-const sessionStore = new MySQLStore(
-  {
-    host: env.DB_HOST,
-    port: env.DB_PORT,
-    user: env.DB_USER,
-    password: env.DB_PASS,
-    database: env.DB_NAME,
-    createDatabaseTable: true,
-    schema: {
-      tableName: 'node_sessions',
-      columnNames: {
-        session_id: 'session_id',
-        expires: 'expires',
-        data: 'data'
-      }
-    }
-  },
-  pool
-);
-sessionStore.on('error', (error) => {
-  if (!didLogSessionStoreError) {
-    didLogSessionStoreError = true;
-    const reason = error?.code || error?.message || 'unknown';
-    console.error(`Session store unavailable: ${reason}`);
-  }
-});
 
 app.disable('x-powered-by');
 
@@ -92,8 +65,7 @@ const sessionMiddleware = session({
     maxAge: env.SESSION_LIFETIME * 1000,
     sameSite: 'lax',
     secure: false
-  },
-  store: sessionStore
+  }
 });
 
 app.use('/api', sessionMiddleware);
@@ -153,6 +125,83 @@ app.use((err, _req, res, next) => {
 
 attachGameSockets(server, sessionMiddleware);
 
-server.listen(env.PORT, () => {
+function getNetworkUrls(port) {
+  const urls = [];
+  const interfaces = os.networkInterfaces();
+
+  for (const addresses of Object.values(interfaces)) {
+    for (const address of addresses || []) {
+      if (address.family === 'IPv4' && !address.internal) {
+        urls.push(`http://${address.address}:${port}`);
+      }
+    }
+  }
+
+  return urls;
+}
+
+function getPublicIp() {
+  return new Promise((resolve) => {
+    const req = https.get('https://api.ipify.org', { timeout: 2000 }, (res) => {
+      let body = '';
+
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        body += chunk;
+      });
+      res.on('end', () => {
+        const ip = body.trim();
+        resolve(ip || null);
+      });
+    });
+
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.on('error', () => resolve(null));
+  });
+}
+
+async function logPublicUrl(port) {
+  if (env.PUBLIC_URL) {
+    console.log(`Available from the internet: ${env.PUBLIC_URL}`);
+    return;
+  }
+
+  const publicIp = await getPublicIp();
+  if (publicIp) {
+    console.log(`Available from the internet if port forwarding is active: http://${publicIp}:${port}`);
+  } else {
+    console.log('Public IP lookup unavailable. Check your WAN IP and use http://<public-ip>:' + port);
+  }
+}
+
+server.listen(env.PORT, env.HOST, () => {
   console.log(`Typers Node backend running on http://localhost:${env.PORT}`);
+
+  const networkUrls = getNetworkUrls(env.PORT);
+  if (env.HOST === '0.0.0.0' && networkUrls.length > 0) {
+    console.log('Available on your network:');
+    for (const url of networkUrls) {
+      console.log(`  ${url}`);
+    }
+  }
+
+  logPublicUrl(env.PORT);
+
+  promisePool
+    .query('SELECT 1')
+    .then(() => {
+      console.log(`SQLite database ready (${env.SQLITE_PATH})`);
+      return resetPresenceOnStartup();
+    })
+    .then(() => {
+      console.log('Presence state reset for this server session');
+    })
+    .catch((error) => {
+      const reason = error.code || error.message || 'connection failed';
+      console.error(`Database unavailable: ${reason}`);
+      console.error('Run: npm run migrate');
+    });
 });
