@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const session = require('express-session');
 const MySQLStoreFactory = require('express-mysql-session');
 const cors = require('cors');
@@ -17,8 +18,10 @@ const gameRouter = require('./routes/game');
 const adminRouter = require('./routes/admin');
 const badgesRouter = require('./routes/badges');
 const achievementsRouter = require('./routes/achievements');
+const { attachGameSockets } = require('./services/gameSocketService');
 
 const app = express();
+const server = http.createServer(app);
 const MySQLStore = MySQLStoreFactory(session);
 let didLogSessionStoreError = false;
 
@@ -148,6 +151,8 @@ app.use((err, _req, res, next) => {
   res.status(500).json({ success: false, message: 'Server error' });
 });
 
-app.listen(env.PORT, () => {
+attachGameSockets(server, sessionMiddleware);
+
+server.listen(env.PORT, () => {
   console.log(`Typers Node backend running on http://localhost:${env.PORT}`);
 });

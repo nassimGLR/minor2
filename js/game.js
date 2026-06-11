@@ -9,6 +9,10 @@ const Game = {
   totalTyped: 0,
   startTime: null,
   pollInterval: null,
+  socket: null,
+  reconnectTimer: null,
+  reconnectAttempts: 0,
+  usingPollingFallback: false,
   timerInterval: null,
   isRacing: false,
   isFinished: false,
@@ -323,13 +327,110 @@ const Game = {
   },
 
   startPolling() {
-    this.pollInterval = setInterval(() => this.pollMatchState(), 200);
+    this.startRealtime();
   },
 
   stopPolling() {
     if (this.pollInterval) {
       clearInterval(this.pollInterval);
       this.pollInterval = null;
+    }
+    this.stopRealtime();
+  },
+
+  startRealtime() {
+    this.stopRealtime();
+    this.usingPollingFallback = false;
+
+    if (!('WebSocket' in window)) {
+      this.startPollingFallback();
+      return;
+    }
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socketPath = `${App.baseUrl}/ws/game`.replace(/\/+/g, '/');
+    this.socket = new WebSocket(`${protocol}//${window.location.host}${socketPath}`);
+
+    this.socket.onopen = () => {
+      this.reconnectAttempts = 0;
+      this.sendSocket({
+        type: 'subscribe',
+        matchId: this.matchId,
+        spectator: this.isSpectator
+      });
+    };
+
+    this.socket.onmessage = (event) => this.handleSocketMessage(event);
+    this.socket.onerror = () => {
+      if (this.socket) this.socket.close();
+    };
+    this.socket.onclose = () => {
+      this.socket = null;
+      if (this.matchId && !this.isFinished) {
+        this.scheduleReconnect();
+      }
+    };
+  },
+
+  stopRealtime() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    if (this.socket) {
+      this.socket.onclose = null;
+      this.socket.close();
+      this.socket = null;
+    }
+  },
+
+  scheduleReconnect() {
+    if (this.reconnectTimer || this.usingPollingFallback) return;
+
+    this.reconnectAttempts += 1;
+    if (this.reconnectAttempts > 3) {
+      this.startPollingFallback();
+      return;
+    }
+
+    const delay = Math.min(5000, 750 * this.reconnectAttempts);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.matchId && !this.isFinished) {
+        this.startRealtime();
+      }
+    }, delay);
+  },
+
+  startPollingFallback() {
+    if (this.pollInterval) return;
+    this.usingPollingFallback = true;
+    this.pollInterval = setInterval(() => this.pollMatchState(), 500);
+  },
+
+  sendSocket(payload) {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    this.socket.send(JSON.stringify(payload));
+    return true;
+  },
+
+  handleSocketMessage(event) {
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch (e) {
+      return;
+    }
+
+    if (data.type === 'state') {
+      this.handleMatchStateResult(data);
+    } else if (data.type === 'progress' && data.eliminated) {
+      this.handleElimination();
+    } else if (data.type === 'error') {
+      console.error('WebSocket error:', data.message);
     }
   },
 
@@ -357,37 +458,40 @@ const Game = {
     try {
       const res = await fetch(App.api(`game/match-state.php?matchId=${this.matchId}`));
       const data = await res.json();
-      
-      if (!data.success) {
-        this.stopPolling();
-
-        if (this.isSpectator) {
-          App.show404('Match not found');
-        } else {
-          App.toast(data.message || 'Match error', 'error');
-          App.navigate('home');
-        }
-        return;
-      }
-      
-      const match = data.match;
-
-      switch (match.status) {
-        case 'waiting':
-          this.handleWaiting(match);
-          break;
-        case 'countdown':
-          this.handleCountdown(match);
-          break;
-        case 'racing':
-          this.handleRacing(match);
-          break;
-        case 'finished':
-          this.handleFinished(match);
-          break;
-      }
+      this.handleMatchStateResult(data);
     } catch (e) {
       console.error('Poll error:', e);
+    }
+  },
+
+  handleMatchStateResult(data) {
+    if (!data.success) {
+      this.stopPolling();
+
+      if (this.isSpectator) {
+        App.show404('Match not found');
+      } else {
+        App.toast(data.message || 'Match error', 'error');
+        App.navigate('home');
+      }
+      return;
+    }
+
+    const match = data.match;
+
+    switch (match.status) {
+      case 'waiting':
+        this.handleWaiting(match);
+        break;
+      case 'countdown':
+        this.handleCountdown(match);
+        break;
+      case 'racing':
+        this.handleRacing(match);
+        break;
+      case 'finished':
+        this.handleFinished(match);
+        break;
     }
   },
 
@@ -842,6 +946,17 @@ const Game = {
 
     const accuracy = this.totalTyped > 0 ? Math.round((this.correctChars / this.totalTyped) * 100) : 100;
     
+    if (this.sendSocket({
+      type: 'progress',
+      currentIndex: this.currentIndex,
+      correctChars: this.correctChars,
+      wpm,
+      accuracy,
+      errors: this.errors
+    })) {
+      return;
+    }
+
     try {
       const res = await fetch(App.api('game/update-progress.php'), {
         method: 'POST',
@@ -872,6 +987,8 @@ const Game = {
     this.lastPingTime = Date.now();
     
     if (!this.matchId || this.isSpectator || this.isFinished || this.isEliminated) return;
+
+    if (this.sendSocket({ type: 'ping' })) return;
     
     try {
       await fetch(App.api('game/ping.php'), {
